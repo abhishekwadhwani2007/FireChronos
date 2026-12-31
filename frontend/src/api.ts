@@ -16,6 +16,21 @@
   SeasonalProfileResponse,
   SensorComparisonResponse,
 } from './types';
+import {
+  staticAnomalies,
+  staticCalendar,
+  staticDayDetail,
+  staticForecast,
+  staticGrid,
+  staticHealth,
+  staticIngestionStatus,
+  staticModelCard,
+  staticOverview,
+  staticProvenance,
+  staticRegions,
+  staticSeasonalProfile,
+  staticSensorComparison,
+} from './staticArchive';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
@@ -28,9 +43,17 @@ export class ApiError extends Error {
   }
 }
 
-async function apiGet<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`);
-  if (!res.ok) {
+async function apiGetOrArchive<T>(path: string, archiveFallback: () => Promise<T>): Promise<T> {
+  try {
+    const res = await fetch(`${API_BASE}${path}`);
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      return (await res.json()) as T;
+    }
+    // Static hosts (e.g. Embarko node server.js) return 404 or index.html for /api/*
+    if (res.status === 404 || res.status === 405 || res.status === 502 || res.status === 503 || contentType.includes('text/html')) {
+      return await archiveFallback();
+    }
     let detail = `Request failed (${res.status})`;
     try {
       const body = await res.json();
@@ -39,8 +62,10 @@ async function apiGet<T>(path: string): Promise<T> {
       // ignore non-json error body
     }
     throw new ApiError(detail, res.status);
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    return await archiveFallback();
   }
-  return res.json() as Promise<T>;
 }
 
 async function apiSend<T>(path: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown): Promise<T> {
@@ -49,6 +74,10 @@ async function apiSend<T>(path: string, method: 'POST' | 'PATCH' | 'DELETE', bod
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('text/html')) {
+    throw new ApiError('Alert persistence requires the FastAPI backend server.', 503);
+  }
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
     try {
@@ -62,36 +91,53 @@ async function apiSend<T>(path: string, method: 'POST' | 'PATCH' | 'DELETE', bod
   return res.json() as Promise<T>;
 }
 
-export const fetchHealth = () => apiGet<HealthResponse>('/health');
-export const fetchIngestionStatus = () => apiGet<IngestionStatusResponse>('/ingestion/status');
-export const fetchProvenance = () => apiGet<ProvenanceResponse>('/provenance');
-export const fetchRegions = () => apiGet<RegionMeta[]>('/regions');
-export const fetchOverview = (region = 'asia') => apiGet<OverviewResponse>(`/regions/${region}/overview`);
+export const fetchHealth = () =>
+  apiGetOrArchive<HealthResponse>('/health', staticHealth);
+
+export const fetchIngestionStatus = () =>
+  apiGetOrArchive<IngestionStatusResponse>('/ingestion/status', staticIngestionStatus);
+
+export const fetchProvenance = () =>
+  apiGetOrArchive<ProvenanceResponse>('/provenance', staticProvenance);
+
+export const fetchRegions = () =>
+  apiGetOrArchive<RegionMeta[]>('/regions', staticRegions);
+
+export const fetchOverview = (region = 'asia') =>
+  apiGetOrArchive<OverviewResponse>(`/regions/${region}/overview`, () => staticOverview(region));
 
 export const fetchCalendar = (
   region = 'asia',
   start = '2020-01-01',
   end = '2026-11-13',
   mode: CalendarMode = 'harmonized'
-) => apiGet<CalendarResponse>(`/regions/${region}/calendar?from=${start}&to=${end}&mode=${mode}`);
+) =>
+  apiGetOrArchive<CalendarResponse>(
+    `/regions/${region}/calendar?from=${start}&to=${end}&mode=${mode}`,
+    () => staticCalendar(region, start, end, mode)
+  );
 
 export const fetchDayDetail = (region = 'asia', date: string) =>
-  apiGet<DayDetail>(`/regions/${region}/day/${date}`);
+  apiGetOrArchive<DayDetail>(`/regions/${region}/day/${date}`, () => staticDayDetail(region, date));
 
 export const fetchSensorComparison = (region = 'asia', year?: number) =>
-  apiGet<SensorComparisonResponse>(
-    `/regions/${region}/sensor-comparison${year ? `?year=${year}` : ''}`
+  apiGetOrArchive<SensorComparisonResponse>(
+    `/regions/${region}/sensor-comparison${year ? `?year=${year}` : ''}`,
+    () => staticSensorComparison(region, year)
   );
 
 export const fetchSeasonalProfile = (region = 'asia') =>
-  apiGet<SeasonalProfileResponse>(`/regions/${region}/seasonal-profile`);
+  apiGetOrArchive<SeasonalProfileResponse>(
+    `/regions/${region}/seasonal-profile`,
+    () => staticSeasonalProfile(region)
+  );
 
 export const fetchAnomalies = (
   region = 'asia',
   code: 'HIGH' | 'ELEVATED' | 'LOW' = 'HIGH',
   limit = 15
 ) =>
-  apiGet<{
+  apiGetOrArchive<{
     region_id: string;
     filter: string;
     total_found: number;
@@ -104,21 +150,30 @@ export const fetchAnomalies = (
       anomaly_score: number;
       anomaly_class: string;
     }[];
-  }>(`/regions/${region}/anomalies?code=${code}&limit=${limit}`);
+  }>(`/regions/${region}/anomalies?code=${code}&limit=${limit}`, () =>
+    staticAnomalies(region, code, limit)
+  );
 
 export const fetchGrid = (region = 'asia', limit = 2500) =>
-  apiGet<GridResponse>(`/regions/${region}/grid?limit=${limit}`);
+  apiGetOrArchive<GridResponse>(`/regions/${region}/grid?limit=${limit}`, () => staticGrid(region, limit));
 
 export const fetchForecast = (region = 'asia') =>
-  apiGet<ForecastResponse>(`/regions/${region}/forecast`);
+  apiGetOrArchive<ForecastResponse>(`/regions/${region}/forecast`, staticForecast);
 
 export const fetchModelCard = (region = 'asia') =>
-  apiGet<ModelAccuracyResponse>(`/regions/${region}/model-card`);
+  apiGetOrArchive<ModelAccuracyResponse>(`/regions/${region}/model-card`, staticModelCard);
 
 export const fetchModelAccuracy = fetchModelCard;
 
 export const fetchAlerts = () =>
-  apiGet<{ alerts: AlertSubscription[]; email_delivery_configured: boolean; note: string }>('/alerts');
+  apiGetOrArchive<{ alerts: AlertSubscription[]; email_delivery_configured: boolean; note: string }>(
+    '/alerts',
+    async () => ({
+      alerts: [],
+      email_delivery_configured: false,
+      note: 'Static archive mode: saving alert subscriptions requires the FastAPI backend.',
+    })
+  );
 
 export const createAlert = (payload: AlertCreatePayload) =>
   apiSend<AlertSubscription>('/alerts', 'POST', payload);
@@ -130,7 +185,10 @@ export const deleteAlert = (id: number) =>
   apiSend<{ deleted: boolean; id: number }>(`/alerts/${id}`, 'DELETE');
 
 export const fetchNotifications = (limit = 50) =>
-  apiGet<{ notifications: NotificationItem[] }>(`/notifications?limit=${limit}`);
+  apiGetOrArchive<{ notifications: NotificationItem[] }>(
+    `/notifications?limit=${limit}`,
+    async () => ({ notifications: [] })
+  );
 
 export const sendTestNotification = (payload: {
   alert_id?: number | null;
