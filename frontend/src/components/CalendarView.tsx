@@ -1,5 +1,5 @@
 ﻿import React, { useState, useMemo } from 'react';
-import { DayRecord, CalendarResponse } from '../types';
+import { DayRecord, CalendarResponse, CalendarMode } from '../types';
 import { COUNTRIES, CountryMeta } from '../data/countryZones';
 import {
   Calendar as CalendarIcon,
@@ -17,8 +17,8 @@ import {
 interface CalendarViewProps {
   data: CalendarResponse | null;
   loading: boolean;
-  mode: 'harmonized' | 'viirs' | 'modis';
-  setMode: (mode: 'harmonized' | 'viirs' | 'modis') => void;
+  mode: CalendarMode;
+  setMode: (mode: CalendarMode) => void;
   selectedYear: number | 'all';
   setSelectedYear: (year: number | 'all') => void;
   selectedCountry: string;
@@ -102,8 +102,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       if (val >= 70) return 'bg-orange-500 text-white';
       if (val >= 55) return 'bg-amber-500 text-slate-950';
       if (val >= 40) return 'bg-yellow-600/70 text-slate-100';
-      if (val >= 25) return 'bg-teal-900/60 text-slate-300';
-      return 'bg-slate-800/60 text-slate-400';
+      if (val >= 25) return 'bg-[#2B8A6E] text-white';
+      return 'bg-[#33363B] text-[#E5E7EB]';
     } else {
       // Raw count scale
       const c = day.count;
@@ -120,7 +120,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     return (
       <div className="flex h-96 flex-col items-center justify-center gap-3">
         <Flame className="h-10 w-10 animate-bounce text-orange-500" />
-        <p className="text-sm font-medium text-slate-400">Loading 2,503 Harmonized Calendar Days...</p>
+        <p className="text-sm font-medium text-slate-400">Loading 2,509 Harmonized Calendar Days...</p>
       </div>
     );
   }
@@ -515,8 +515,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           <div className="flex items-center gap-3">
             <span className="font-semibold text-slate-300">Activity Scale (HAI):</span>
             <div className="flex items-center gap-1 font-mono text-[11px]">
-              <span className="h-3 w-5 rounded bg-slate-800" /> &lt;25
-              <span className="h-3 w-5 rounded bg-teal-900/60 ml-2" /> 25–40
+              <span className="h-3 w-5 rounded bg-[#33363B]" /> &lt;25
+              <span className="h-3 w-5 rounded bg-[#2B8A6E] ml-2" /> 25–40
               <span className="h-3 w-5 rounded bg-amber-500 ml-2" /> 40–70
               <span className="h-3 w-5 rounded bg-orange-500 ml-2" /> 70–85
               <span className="h-3 w-5 rounded bg-rose-500 ml-2" /> 85–100 (Peak Burning)

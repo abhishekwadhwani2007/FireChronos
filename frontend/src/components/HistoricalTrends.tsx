@@ -82,7 +82,7 @@ export const HistoricalTrends: React.FC<HistoricalTrendsProps> = ({ onSelectDate
   if (loading) {
     return (
       <div className="flex h-96 flex-col items-center justify-center gap-3">
-        <BarChart3 className="h-8 w-8 animate-bounce text-orange-500" />
+        <BarChart3 className="h-7 w-7 text-orange-500" />
         <p className="text-sm text-slate-400">Loading multi-year climatological profiles...</p>
       </div>
     );
@@ -236,6 +236,7 @@ export const HistoricalTrends: React.FC<HistoricalTrendsProps> = ({ onSelectDate
                 strokeWidth={3}
                 fill="#f97316"
                 fillOpacity={0.3}
+                isAnimationActive={false}
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -245,7 +246,7 @@ export const HistoricalTrends: React.FC<HistoricalTrendsProps> = ({ onSelectDate
       {/* Annual Totals Bar Chart + Top Anomalies */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Annual Activity */}
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-6">
+        <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/40 p-6">
           <h3 className="text-base font-bold text-white mb-1 flex items-center gap-2">
             <Flame className="h-4 w-4 text-orange-400" />
             Total Annual Recorded Detections (2020–2026)
@@ -254,9 +255,9 @@ export const HistoricalTrends: React.FC<HistoricalTrendsProps> = ({ onSelectDate
             Aggregated authentic NASA VIIRS observations per calendar year.
           </p>
 
-          <div className="h-64 w-full">
+          <div className="h-64 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={annualTotals} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
+              <BarChart data={annualTotals} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis dataKey="year" stroke="#64748b" tick={{ fontSize: 11 }} />
                 <YAxis stroke="#64748b" tick={{ fontSize: 11 }} />
@@ -269,20 +270,20 @@ export const HistoricalTrends: React.FC<HistoricalTrendsProps> = ({ onSelectDate
                     fontFamily: 'monospace',
                   }}
                 />
-                <Bar dataKey="count" name="Total Fires" fill="#f97316" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="count" name="Total Fires" fill="#f97316" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
         {/* Top Critical Historical Anomalies Table */}
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-6">
+        <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/40 p-6">
           <h3 className="text-base font-bold text-white mb-1 flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-rose-500" />
             Top Critical Historical Fire Anomalies
           </h3>
           <p className="text-xs text-slate-400 mb-3">
-            Highest statistical outlier days ($Z \ge 2.0$) relative to their calendar month baselines. Click to inspect!
+            Highest statistical outlier days (Z &ge; 2.0) relative to their calendar month baselines. Click to inspect.
           </p>
 
           <div className="overflow-y-auto max-h-60 rounded-xl border border-slate-800">
@@ -300,7 +301,7 @@ export const HistoricalTrends: React.FC<HistoricalTrendsProps> = ({ onSelectDate
                 {anomalies.map((anom) => (
                   <tr key={anom.date} className="hover:bg-slate-900/60 transition-colors">
                     <td className="px-3 py-2 text-white font-bold">{anom.date}</td>
-                    <td className="px-3 py-2 text-orange-400">{anom.viirs_count.toLocaleString()}</td>
+                    <td className="px-3 py-2 text-orange-400">{(anom.total_detections ?? anom.viirs_count ?? 0).toLocaleString()}</td>
                     <td className="px-3 py-2 text-rose-400 font-bold">+{anom.anomaly_score}</td>
                     <td className="px-3 py-2 font-bold text-emerald-400">{anom.hai}</td>
                     <td className="px-3 py-2">

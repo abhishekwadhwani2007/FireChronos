@@ -124,6 +124,8 @@ const COMPARISON_PRESETS: SensorZonePreset[] = [
 export const SensorLab: React.FC = () => {
   const [data, setData] = useState<SensorComparisonResponse | null>(null);
   const [selectedYear, setSelectedYear] = useState<number | undefined>(2023);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
 
   // Geographic Comparison Map State
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -135,20 +137,36 @@ export const SensorLab: React.FC = () => {
   const [showModis, setShowModis] = useState<boolean>(true);
   const [showViirs, setShowViirs] = useState<boolean>(true);
 
-  // Load backend comparison data
+  // Load backend comparison data honestly (no silent fallback to fake metrics)
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
     fetchSensorComparison('asia', selectedYear)
       .then((res) => {
-        setData(res);
+        if (!active) return;
+        if (!res?.series || res.series.length === 0) {
+          setData(null);
+          setError('No sensor comparison records are available for the selected year.');
+        } else {
+          setData(res);
+        }
+        setLoading(false);
       })
       .catch((err) => {
-        console.error('Failed to load sensor comparison:', err);
-        fetchSensorComparison('india', selectedYear).then(setData).catch(console.error);
+        if (!active) return;
+        setData(null);
+        setError(err instanceof Error ? err.message : 'Unable to reach sensor comparison API.');
+        setLoading(false);
       });
+    return () => {
+      active = false;
+    };
   }, [selectedYear]);
 
-  // Initialize Leaflet Map for Sensor Resolution Comparison
+  // Initialize Leaflet Map once data is loaded and the container is mounted
   useEffect(() => {
+    if (loading || !data) return;
     const container = mapContainerRef.current;
     if (!container) return;
 
@@ -188,8 +206,10 @@ export const SensorLab: React.FC = () => {
     return () => {
       map.remove();
       mapInstanceRef.current = null;
+      modisLayerRef.current = null;
+      viirsLayerRef.current = null;
     };
-  }, []);
+  }, [loading, data]);
 
   // Update map markers when preset or layer visibility toggles change
   useEffect(() => {
@@ -247,7 +267,7 @@ export const SensorLab: React.FC = () => {
         viirsGroup.addLayer(dot);
       });
     }
-  }, [selectedPreset, showModis, showViirs]);
+  }, [selectedPreset, showModis, showViirs, loading, data]);
 
   const chartSeries = useMemo(() => {
     if (!data?.series) return [];
@@ -260,11 +280,31 @@ export const SensorLab: React.FC = () => {
       .filter((_, idx) => idx % 4 === 0)
       .map((d) => ({
         viirs: d.viirs_count,
-        modis: d.modis_calibrated_count,
+        modis: d.modis_observed_count,
         date: d.date,
         frp: d.viirs_frp,
       }));
   }, [data]);
+
+  if (loading) {
+    return (
+      <div className="rounded-xl border border-[#243045] bg-[#121826] p-10 text-center font-mono text-sm text-[#94A3B8]" data-testid="sensor-lab-loading">
+        Loading observed sensor comparison data…
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-6 text-sm text-[#FCA5A5]" data-testid="sensor-lab-error">
+        <div className="font-semibold text-white">Sensor comparison data unavailable</div>
+        <p className="mt-1">{error ?? 'Backend returned no sensor records.'}</p>
+        <p className="mt-2 text-xs text-[#94A3B8]">
+          Charts and telemetry are hidden rather than displaying static or fabricated data.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -383,14 +423,14 @@ export const SensorLab: React.FC = () => {
           />
 
           {/* Top-Right Floating Comparison Telemetry Card */}
-          <div className="absolute top-4 right-4 z-20 max-w-xs rounded-xl border border-slate-800 bg-slate-950/90 p-4 shadow-2xl backdrop-blur-md font-mono text-xs">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800 mb-2.5">
+          <div className="absolute top-4 right-4 z-20 max-w-xs rounded-xl border border-[#243045] bg-[#0B0F17] p-4 font-mono text-xs">
+            <div className="flex items-center justify-between pb-2 border-b border-[#243045] mb-2.5">
               <span className="font-bold text-white flex items-center gap-1.5">
                 <Radio className="h-3.5 w-3.5 text-cyan-400" />
-                Live Sensor Telemetry
+                Illustrative Footprint
               </span>
-              <span className="text-[10px] text-cyan-400 bg-cyan-500/10 px-1.5 py-0.5 rounded border border-cyan-500/20">
-                In View
+              <span className="text-[10px] text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/30">
+                STATIC EXAMPLE
               </span>
             </div>
 
@@ -439,7 +479,7 @@ export const SensorLab: React.FC = () => {
         <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
           <span className="text-xs text-slate-400 uppercase font-semibold font-mono">Pearson Correlation (r)</span>
           <p className="text-2xl font-bold font-mono text-emerald-400 mt-1">
-            {data?.calibration.correlation_viirs_modis ?? '0.9972'}
+            {data?.calibration.correlation_viirs_modis_observed?.toFixed(4) ?? '—'}
           </p>
           <span className="text-[11px] text-slate-400">Statistically significant (p &lt; 0.001)</span>
         </div>
@@ -449,9 +489,11 @@ export const SensorLab: React.FC = () => {
           <span className="text-[11px] text-slate-400">VIIRS 0.14 km² vs MODIS 1.0 km² at nadir</span>
         </div>
         <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-          <span className="text-xs text-slate-400 uppercase font-semibold font-mono">Detection Scaling (α)</span>
-          <p className="text-2xl font-bold font-mono text-orange-400 mt-1">3.80× Factor</p>
-          <span className="text-[11px] text-slate-400">N_MODIS ≈ N_VIIRS / 3.8</span>
+          <span className="text-xs text-slate-400 uppercase font-semibold font-mono">N20 / MODIS Ratio</span>
+          <p className="text-2xl font-bold font-mono text-orange-400 mt-1">
+            {data.calibration.observed_n20_to_modis_ratio.toFixed(2)}× Observed
+          </p>
+          <span className="text-[11px] text-slate-400">Archive factor: {data.calibration.empirical_archive_ratio}×</span>
         </div>
         <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
           <span className="text-xs text-slate-400 uppercase font-semibold font-mono">FRP Energy Ratio (γ)</span>
@@ -472,14 +514,18 @@ export const SensorLab: React.FC = () => {
               Notice how raw VIIRS counts track synchronously with calibrated MODIS equivalent, removing sensor bias across 7 years.
             </p>
           </div>
-          <div className="flex items-center gap-4 text-xs font-mono">
-            <span className="flex items-center gap-1.5 text-orange-400">
-              <span className="h-3 w-3 rounded-full bg-orange-500" />
-              VIIRS NOAA-20 (Raw Count)
+          <div className="flex flex-wrap items-center gap-4 text-xs font-mono">
+            <span className="flex items-center gap-1.5 text-sky-400">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#38bdf8]" />
+              VIIRS Observed (N20+N21)
             </span>
-            <span className="flex items-center gap-1.5 text-cyan-400">
-              <span className="h-3 w-3 rounded-full bg-cyan-500" />
-              MODIS Calibrated Equivalent
+            <span className="flex items-center gap-1.5 text-emerald-400">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#10b981]" />
+              MODIS C6.1 Observed
+            </span>
+            <span className="flex items-center gap-1.5 text-amber-400">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#f59e0b]" />
+              MODIS Eq. (VIIRS/3.8 Derived)
             </span>
           </div>
         </div>
@@ -502,18 +548,30 @@ export const SensorLab: React.FC = () => {
               <Line
                 type="monotone"
                 dataKey="viirs_count"
-                name="VIIRS NOAA-20 Count"
-                stroke="#f97316"
+                name="VIIRS Observed (N20+N21)"
+                stroke="#38bdf8"
                 strokeWidth={2}
                 dot={false}
+                isAnimationActive={false}
+              />
+              <Line
+                type="monotone"
+                dataKey="modis_observed_count"
+                name="MODIS C6.1 Observed"
+                stroke="#10b981"
+                strokeWidth={2}
+                dot={false}
+                isAnimationActive={false}
               />
               <Line
                 type="monotone"
                 dataKey="modis_calibrated_count"
-                name="MODIS Calibrated Count"
-                stroke="#22d3ee"
-                strokeWidth={2}
+                name="MODIS Eq. (VIIRS/3.8 Derived)"
+                stroke="#f59e0b"
+                strokeDasharray="4 4"
+                strokeWidth={1.5}
                 dot={false}
+                isAnimationActive={false}
               />
             </LineChart>
           </ResponsiveContainer>
@@ -579,8 +637,11 @@ export const SensorLab: React.FC = () => {
 
             <div className="mt-4 space-y-3 font-mono text-xs">
               <div className="rounded-lg bg-slate-950 p-3 border border-slate-800">
-                <span className="text-slate-400 block text-[10px] uppercase">Detection Count Normalization</span>
+                <span className="text-slate-400 block text-[10px] uppercase">Detection Count Normalization (Literature vs Archive)</span>
                 <span className="text-orange-400 font-bold">N_MODIS(t) = round( N_VIIRS(t) / 3.80 )</span>
+                <span className="block text-[10px] text-slate-400 mt-1">
+                  Literature ref: 3.80× (Schroeder et al. 2014) · Pan-Asia archive: {data.calibration.empirical_archive_ratio}× · Observed N20/MODIS: {data.calibration.observed_n20_to_modis_ratio.toFixed(2)}×
+                </span>
               </div>
               <div className="rounded-lg bg-slate-950 p-3 border border-slate-800">
                 <span className="text-slate-400 block text-[10px] uppercase">Fire Radiative Power (MW) Normalization</span>

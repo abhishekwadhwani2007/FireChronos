@@ -2,40 +2,204 @@
 @import "leaflet/dist/leaflet.css";
 
 @theme inline {
-  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-serif: "Cormorant Garamond", Georgia, serif;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
-  --color-background: var(--bg-0);
-  --color-foreground: var(--text-100);
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-background: var(--bg-page);
+  --color-foreground: var(--text-primary);
 }
 
 :root {
   color-scheme: dark;
-  --bg-0: #060913;
-  --bg-100: #0b1120;
-  --bg-200: #131c31;
-  --bg-300: #1e293b;
-  --text-100: #f8fafc;
-  --text-200: #e2e8f0;
-  --text-300: #94a3b8;
-  --text-400: #64748b;
-  --radius: 0.75rem;
+  /* Strict 4-Color Palette (matched to CinematicLanding Earth-Rising animation):
+     1. Orbital Night  #060A14 (surfaces stepped to #0B1120 / #131B2E)
+     2. Silver-White   #E8EEF7 (text & hairlines)
+     3. Horizon Blue   #6096F0 (Earth rim-light secondary accent)
+     4. Fire Ember     #E86A2C (primary thermal accent) */
+  --bg-deep: #060a14;
+  --bg-page: #080d1a;
+  --bg-card: #0d1424;
+  --bg-raised: #141d32;
+  --border-hairline: rgba(232, 238, 247, 0.09);
+  --border-strong: rgba(232, 238, 247, 0.16);
+
+  --text-primary: #e8eef7;
+  --text-secondary: #b4c0d4;
+  --text-muted: #8290a8;
+
+  --accent: #e86a2c;
+  --accent-soft: rgba(232, 106, 44, 0.14);
+  --blue: #6096f0;
+  --blue-soft: rgba(96, 150, 240, 0.14);
+  --positive: #6096f0;
+  --negative: #e86a2c;
+  --warning: #e86a2c;
+  --sensor-viirs: #6096f0;
+  --sensor-n21: #93b8f7;
+  --sensor-modis: #b4c0d4;
+
+  --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+html,
 body {
   margin: 0;
   padding: 0;
-  background-color: #060913;
-  color: #f1f5f9;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
   font-family: var(--font-sans);
   min-height: 100vh;
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Animations for Hero and Interactive Components */
-@keyframes fadeSlideIn {
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Global unslop normalization for all 6 workspace tabs */
+.fc-workspace {
+  color: var(--text-primary);
+}
+
+/* Neutralize leftover blue/navy slate surfaces onto the Graphite ramp */
+.fc-workspace [class*="bg-slate-950"],
+.fc-workspace .bg-\[\#040711\],
+.fc-workspace .bg-\[\#050811\],
+.fc-workspace .bg-\[\#0B0F17\],
+.fc-workspace .bg-\[\#0b0f17\] {
+  background-color: var(--bg-deep);
+}
+
+.fc-workspace [class*="bg-slate-900"],
+.fc-workspace .bg-\[\#090E1D\],
+.fc-workspace .bg-\[\#0B1120\],
+.fc-workspace .bg-\[\#121826\] {
+  background-color: var(--bg-card);
+}
+
+.fc-workspace .bg-slate-800,
+.fc-workspace .bg-slate-800\/80,
+.fc-workspace .bg-\[\#10182E\],
+.fc-workspace .bg-\[\#111A2E\] {
+  background-color: var(--bg-raised);
+}
+
+/* Quiet 8% hairline borders everywhere */
+.fc-workspace [class*="border-slate-800"],
+.fc-workspace [class*="border-slate-700"],
+.fc-workspace .border-\[\#18233C\],
+.fc-workspace .border-\[\#1E2C47\],
+.fc-workspace .border-\[\#243045\] {
+  border-color: var(--border-hairline);
+}
+
+/* Remove AI-slop gradients, glows, colored shadows, and glass blur */
+.fc-workspace [class*="bg-gradient-to-"] {
+  background-image: none !important;
+  background-color: var(--bg-card);
+}
+
+.fc-workspace [class*="shadow-"] {
+  box-shadow: none !important;
+}
+
+.fc-workspace [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+}
+
+/* Calm typography hierarchy (400-500 weights, no shouting uppercase tracking) */
+.fc-workspace h1 {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.fc-workspace h2,
+.fc-workspace h3 {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.fc-workspace .uppercase[class*="tracking-"] {
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
+/* Kill looping animations & hover-scale slop inside workspace */
+.fc-workspace [class*="animate-bounce"],
+.fc-workspace [class*="animate-ping"],
+.fc-workspace [class*="animate-pulse"] {
+  animation: none !important;
+}
+
+.fc-workspace [class*="transition-all"] {
+  transition-property: color, background-color, border-color, opacity, transform;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-ui);
+}
+
+.fc-workspace select,
+.fc-workspace input {
+  transition: border-color 150ms var(--ease-ui), background-color 150ms var(--ease-ui);
+}
+
+.fc-workspace select:focus-visible,
+.fc-workspace input:focus-visible,
+.fc-workspace button:focus-visible {
+  outline: 2px solid rgba(224, 90, 43, 0.7);
+  outline-offset: 2px;
+}
+
+/* Subtle active highlight utility */
+.fc-active-row {
+  background-color: var(--bg-raised);
+  color: var(--text-primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Instrument-grade background matched to Earth-Rising entry animation */
+.fc-premium-bg {
+  background-color: var(--bg-page);
+  background-image:
+    radial-gradient(960px 440px at 80% -10%, rgba(96, 150, 240, 0.075), transparent 65%),
+    radial-gradient(760px 380px at 12% 0%, rgba(232, 106, 44, 0.045), transparent 60%),
+    radial-gradient(rgba(232, 238, 247, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+  background-position: 0 0, 0 0, -1px -1px;
+}
+
+/* Sliding active pill inside sidebar navigation */
+.fc-nav-pill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-radius: 0.5rem;
+  background-color: var(--bg-raised);
+  border: 1px solid var(--border-hairline);
+  box-shadow: inset 0 1px 0 rgba(232, 238, 247, 0.08);
+  pointer-events: none;
+  transition: transform 280ms var(--ease-ui), height 280ms var(--ease-ui), opacity 200ms var(--ease-ui);
+}
+
+.fc-nav-pill::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 2px;
+  background-color: var(--accent);
+}
+
+/* Smooth GPU-only view switch entrance */
+@keyframes fc-view-enter {
   from {
     opacity: 0;
-    transform: translateY(20px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -43,37 +207,80 @@ body {
   }
 }
 
-.animate-fade-slide-in-1 {
-  animation: fadeSlideIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
-}
-.animate-fade-slide-in-2 {
-  animation: fadeSlideIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
-}
-.animate-fade-slide-in-3 {
-  animation: fadeSlideIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.3s both;
-}
-.animate-fade-slide-in-4 {
-  animation: fadeSlideIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.4s both;
+.fc-view-enter {
+  animation: fc-view-enter 280ms var(--ease-ui) both;
 }
 
-/* Leaflet dark theme adjustments */
+/* Subtle press feedback on interactive tab buttons */
+.fc-tab-press:active {
+  transform: scale(0.985);
+}
+
+/* Drawer slide-in */
+@keyframes fc-drawer-slide {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.fc-drawer-enter {
+  animation: fc-drawer-slide 240ms var(--ease-ui) both;
+}
+
+/* Leaflet dark chrome aligned to Graphite */
 .leaflet-container {
-  background: #060913 !important;
-  font-family: inherit;
+  background: var(--bg-deep) !important;
+  font-family: var(--font-sans);
 }
 
-/* Custom scrollbar */
+.leaflet-control-zoom a {
+  background-color: var(--bg-card) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-hairline) !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: var(--bg-raised) !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(15, 15, 16, 0.85) !important;
+  color: var(--text-muted) !important;
+  font-size: 10px !important;
+}
+
+.leaflet-control-attribution a {
+  color: var(--text-secondary) !important;
+}
+
+/* Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #080d1a;
+  background: var(--bg-deep);
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: rgba(237, 237, 237, 0.14);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: rgba(237, 237, 237, 0.24);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

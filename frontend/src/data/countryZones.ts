@@ -89,7 +89,7 @@ export const COUNTRIES: CountryMeta[] = [
     description: 'Terai lowland agricultural/forest burns and sub-Himalayan pine forest fires during pre-monsoon dry season.'
   },
   {
-    id: 'sri_lanka',
+    id: 'srilanka',
     name: 'Sri Lanka',
     flag: '🇱🇰',
     center: [7.8, 80.7],
@@ -402,7 +402,7 @@ export const COUNTRY_ZONES: CountryZone[] = [
   {
     id: 'lk_dry_zone',
     name: 'Sri Lanka Dry Zone Chena Belt',
-    countryId: 'sri_lanka',
+    countryId: 'srilanka',
     countryName: 'Sri Lanka',
     flag: '🇱🇰',
     bounds: [[7.5, 80.0], [9.5, 81.5]],

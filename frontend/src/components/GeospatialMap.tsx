@@ -449,43 +449,60 @@ export const GeospatialMap: React.FC = () => {
           </div>
         </div>
 
-        {/* COUNTRY SPECIFIC ZONES STRIP */}
-        <div className="mt-4 pt-4 border-t border-slate-800/60">
-          <span className="text-[11px] font-mono text-slate-400 uppercase font-semibold block mb-2">
-            {selectedCountry === 'all'
-              ? 'Highlighted Pan-Asian Fire Zones (Click to inspect & zoom):'
-              : `${COUNTRIES.find((c) => c.id === selectedCountry)?.name} Specific Fire Zones:`}
-          </span>
-          <div className="flex flex-wrap gap-2">
-            {availableZones.map((z) => {
-              const isZoneActive = selectedZone?.id === z.id;
-              return (
-                <button
-                  key={z.id}
-                  onClick={() => handleZoneClick(z)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono transition-all ${
-                    isZoneActive
-                      ? 'bg-blue-600/25 border border-sky-400 text-sky-200 font-bold shadow-md shadow-sky-500/20'
-                      : 'bg-slate-900/60 border border-slate-800/80 text-slate-400 hover:text-slate-200 hover:bg-slate-800/80'
-                  }`}
-                >
-                  <span className="text-xs">{z.flag}</span>
-                  <span>{z.name}</span>
-                  <span
-                    className={`ml-1 text-[9px] px-1.5 py-0.2 rounded uppercase ${
-                      z.riskLevel === 'ELEVATED'
-                        ? 'bg-amber-500/20 text-amber-400'
-                        : z.riskLevel === 'NOMINAL'
-                        ? 'bg-emerald-500/20 text-emerald-400'
-                        : 'bg-sky-500/20 text-sky-400'
-                    }`}
-                  >
-                    {z.riskLevel}
-                  </span>
-                </button>
-              );
-            })}
+        {/* COUNTRY SPECIFIC ZONES SELECTOR (compact, zero clutter) */}
+        <div className="mt-4 pt-4 border-t border-slate-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label
+              htmlFor="fire-zone-select"
+              className="text-[11px] font-mono text-slate-400 uppercase font-semibold shrink-0"
+            >
+              {selectedCountry === 'all'
+                ? 'Fire Zone (Inspect & Zoom):'
+                : `${COUNTRIES.find((c) => c.id === selectedCountry)?.name} Fire Zones:`}
+            </label>
+            <select
+              id="fire-zone-select"
+              data-testid="geospatial-zone-select"
+              value={selectedZone?.id ?? ''}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (!val) {
+                  setSelectedZone(null);
+                  const meta = COUNTRIES.find((c) => c.id === selectedCountry) || COUNTRIES[0];
+                  mapInstanceRef.current?.setView(meta.center, meta.zoom);
+                  return;
+                }
+                const found = availableZones.find((z) => z.id === val);
+                if (found) handleZoneClick(found);
+              }}
+              className="rounded-lg border border-[#243045] bg-[#0B0F17] px-3 py-1.5 font-mono text-xs text-slate-100 min-w-[260px] max-w-full"
+            >
+              <option value="">All {selectedCountry === 'all' ? 'Pan-Asian' : ''} zones ({availableZones.length})</option>
+              {availableZones.map((z) => (
+                <option key={z.id} value={z.id}>
+                  {z.name} — {z.riskLevel} ({z.countryName})
+                </option>
+              ))}
+            </select>
+            {selectedZone && (
+              <button
+                type="button"
+                data-testid="geospatial-zone-clear"
+                onClick={() => {
+                  setSelectedZone(null);
+                  const meta = COUNTRIES.find((c) => c.id === selectedCountry) || COUNTRIES[0];
+                  mapInstanceRef.current?.setView(meta.center, meta.zoom);
+                }}
+                className="rounded-lg border border-[#243045] bg-[#0B0F17] px-2.5 py-1.5 font-mono text-[11px] text-slate-300 hover:text-white"
+              >
+                Clear
+              </button>
+            )}
           </div>
+
+          <span className="font-mono text-[11px] text-slate-400">
+            {availableZones.length} {availableZones.length === 1 ? 'zone' : 'zones'} available
+          </span>
         </div>
 
         {/* Filter Slider & Live Telemetry */}
@@ -531,7 +548,7 @@ export const GeospatialMap: React.FC = () => {
       <div className="relative rounded-2xl border border-slate-800 bg-[#070b14] overflow-hidden shadow-2xl">
         {loading && (
           <div className="absolute inset-0 z-[500] flex flex-col items-center justify-center bg-slate-950/80 backdrop-blur-sm">
-            <Flame className="h-10 w-10 text-orange-500 animate-bounce mb-3" />
+            <Flame className="h-8 w-8 text-orange-500 mb-3" />
             <p className="text-sm font-mono text-slate-300">Rendering 2,500 Pan-Asian Spatial Grid Cells...</p>
           </div>
         )}

@@ -1,284 +1,334 @@
-﻿import React, { useState, useEffect } from 'react';
+﻿import { useCallback, useEffect, useState } from 'react';
+import { Menu } from 'lucide-react';
+import {
+  fetchCalendar,
+  fetchDayDetail,
+  fetchHealth,
+  fetchRegions,
+} from './api';
+import {
+  CalendarMode,
+  CalendarResponse,
+  DayDetail,
+  GridCell,
+  HealthResponse,
+  RegionMeta,
+  UserMode,
+  ViewId,
+} from './types';
+import { CinematicLanding } from './components/CinematicLanding';
 import { Sidebar } from './components/Sidebar';
+import { OverviewHome } from './components/OverviewHome';
+import { GeospatialMap } from './components/GeospatialMap';
 import { CalendarView } from './components/CalendarView';
+import { ForecastPanel } from './components/ForecastPanel';
 import { SensorLab } from './components/SensorLab';
 import { HistoricalTrends } from './components/HistoricalTrends';
-import { GeospatialMap } from './components/GeospatialMap';
-import { DataCenter } from './components/DataCenter';
-import { DayDetailModal } from './components/DayDetailModal';
-import { ForecastPanel } from './components/ForecastPanel';
-import { CinematicLanding } from './components/CinematicLanding';
-import { fetchCalendar, fetchDayDetail } from './api';
-import { CalendarResponse, DayDetail } from './types';
-import { COUNTRIES } from './data/countryZones';
-import {
-  Flame,
-  ExternalLink,
-  ShieldCheck,
-  Menu,
-  Globe2,
-  Sparkles,
-  Layers,
-  Activity,
-  Cpu
-} from 'lucide-react';
+import { DataCenterAlerts } from './components/DataCenterAlerts';
+import { EvidenceDrawer } from './components/EvidenceDrawer';
+
+const VIEW_TITLES: Record<ViewId, string> = {
+  overview: 'Overview',
+  map: 'Geospatial map',
+  calendar: 'Harmonized calendar',
+  outlook: 'Predictive outlook',
+  lab: 'Sensor lab',
+  trends: 'Historical trends',
+  data: 'Data center & alerts',
+};
 
 export function App() {
-  const [isEntered, setIsEntered] = useState<boolean>(() => {
-    return typeof window !== 'undefined' && window.location.hash === '#main';
-  });
-  const [activeTab, setActiveTab] = useState<string>('calendar');
-  const [mode, setMode] = useState<'harmonized' | 'viirs' | 'modis'>('harmonized');
-  const [selectedYear, setSelectedYear] = useState<number | 'all'>('all');
-  const [selectedCountry, setSelectedCountry] = useState<string>('all');
-  const [mobileOpen, setMobileOpen] = useState<boolean>(false);
+  const [entered, setEntered] = useState<boolean>(() =>
+    typeof window !== 'undefined' &&
+    (window.location.hash.startsWith('#app') || window.location.hash === '#main')
+  );
+  const [activeView, setActiveView] = useState<ViewId>('overview');
+  const [userMode, setUserMode] = useState<UserMode>('tactical');
+  const [regionId, setRegionId] = useState<string>('asia');
+  const [mobileOpen, setMobileOpen] = useState(false);
 
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [healthError, setHealthError] = useState(false);
+  const [regions, setRegions] = useState<RegionMeta[]>([]);
+
+  // Calendar state
+  const [calMode, setCalMode] = useState<CalendarMode>('harmonized');
+  const [selectedYear, setSelectedYear] = useState<number | 'all'>(2024);
   const [calendarData, setCalendarData] = useState<CalendarResponse | null>(null);
-  const [calendarLoading, setCalendarLoading] = useState<boolean>(true);
+  const [calendarLoading, setCalendarLoading] = useState(false);
+  const [calendarError, setCalendarError] = useState<string | null>(null);
 
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  // Evidence drawer state
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerLoading, setDrawerLoading] = useState(false);
+  const [drawerError, setDrawerError] = useState<string | null>(null);
   const [dayDetail, setDayDetail] = useState<DayDetail | null>(null);
-  const [dayDetailLoading, setDayDetailLoading] = useState<boolean>(false);
+  const [selectedCell, setSelectedCell] = useState<GridCell | null>(null);
 
-  // Sync hash state
   useEffect(() => {
-    const handleHash = () => {
-      setIsEntered(window.location.hash === '#main');
-    };
-    window.addEventListener('hashchange', handleHash);
-    return () => window.removeEventListener('hashchange', handleHash);
+    fetchHealth()
+      .then((h) => {
+        setHealth(h);
+        setHealthError(false);
+      })
+      .catch(() => setHealthError(true));
+
+    fetchRegions()
+      .then((r) => setRegions(r))
+      .catch(() => setRegions([]));
   }, []);
 
-  const handleReturnToLanding = () => {
-    try {
-      window.history.replaceState(null, '', window.location.pathname);
-    } catch {
-      window.location.hash = '';
-    }
-    setIsEntered(false);
-  };
-
-  // Load calendar when mode or country changes
-  useEffect(() => {
+  const loadCalendar = useCallback(() => {
     setCalendarLoading(true);
-    const regionParam = selectedCountry === 'all' ? 'asia' : selectedCountry;
-    fetchCalendar(regionParam, '2020-01-01', '2026-11-13', mode)
+    setCalendarError(null);
+    fetchCalendar(regionId, '2020-01-01', '2026-11-13', calMode)
       .then((res) => {
         setCalendarData(res);
         setCalendarLoading(false);
       })
       .catch((err) => {
-        console.error('Failed to load calendar:', err);
+        setCalendarError(err instanceof Error ? err.message : 'Unable to load calendar data.');
         setCalendarLoading(false);
       });
-  }, [mode, selectedCountry]);
+  }, [regionId, calMode]);
 
-  // Load day detail when a date is selected
-  const handleSelectDate = (date: string) => {
-    setSelectedDate(date);
-    setDayDetailLoading(true);
-    const regionParam = selectedCountry === 'all' ? 'asia' : selectedCountry;
-    fetchDayDetail(regionParam, date)
+  useEffect(() => {
+    if (entered && activeView === 'calendar') {
+      loadCalendar();
+    }
+  }, [entered, activeView, loadCalendar]);
+
+  const handleEnter = (target: ViewId) => {
+    setActiveView(target);
+    setEntered(true);
+    try {
+      window.history.replaceState(null, '', '#app');
+    } catch {
+      window.location.hash = '#app';
+    }
+  };
+
+  const handleReturnToLanding = () => {
+    setEntered(false);
+    try {
+      window.history.replaceState(null, '', window.location.pathname);
+    } catch {
+      window.location.hash = '';
+    }
+  };
+
+  const handleInspectDate = (date: string) => {
+    setSelectedCell(null);
+    setDayDetail(null);
+    setDrawerError(null);
+    setDrawerLoading(true);
+    setDrawerOpen(true);
+
+    fetchDayDetail(regionId, date)
       .then((res) => {
         setDayDetail(res);
-        setDayDetailLoading(false);
+        setDrawerLoading(false);
       })
       .catch((err) => {
-        console.error('Failed to load day detail:', err);
-        setDayDetailLoading(false);
+        setDrawerError(err instanceof Error ? err.message : 'Unable to load day detail.');
+        setDrawerLoading(false);
       });
   };
 
-  const handleCloseModal = () => {
-    setSelectedDate(null);
-    setDayDetail(null);
-  };
+  const currentRegionName =
+    regions.find((r) => r.id === regionId)?.name ?? 'Pan-Asian Transboundary Domain';
 
-  const activeCountryMeta = COUNTRIES.find((c) => c.id === selectedCountry) || COUNTRIES[0];
-
-  const pageTitles: Record<string, { title: string; subtitle: string }> = {
-    calendar: {
-      title: 'Burning Activity Matrix',
-      subtitle: '2,503-Day Multi-Satellite Calendar (2020–2026)',
-    },
-    forecast: {
-      title: '7-Day Predictive Intelligence',
-      subtitle: 'Continuous HAI Regression & Dynamic Spatial Corridors',
-    },
-    map: {
-      title: 'Geospatial Grid & National Zones',
-      subtitle: '18 Country Fire Ecologies & 0.1° High-FRP Detections',
-    },
-    'sensor-lab': {
-      title: 'Sensor Comparison & Footprint Lab',
-      subtitle: '375m VIIRS vs 1,000m MODIS Resolution Benchmarks',
-    },
-    trends: {
-      title: 'Historical Cycles & Baseline Climatology',
-      subtitle: '7-Year Seasonal Cycles, Monsoon Lulls & Outliers',
-    },
-    'data-center': {
-      title: 'Data Provenance & Archives',
-      subtitle: 'NASA FIRMS Open Access & Collection 6.1 Specifications',
-    },
-  };
-
-  const currentTabInfo = pageTitles[activeTab] || pageTitles.calendar;
-
-  if (!isEntered) {
-    return (
-      <CinematicLanding
-        onEnter={() => {
-          try {
-            window.history.replaceState(null, '', '#main');
-          } catch {
-            window.location.hash = '#main';
-          }
-          setIsEntered(true);
-        }}
-      />
-    );
+  if (!entered) {
+    return <CinematicLanding onEnter={() => handleEnter('overview')} />;
   }
 
   return (
-    <div className="min-h-screen bg-[#060913] text-slate-100 flex font-sans selection:bg-blue-600 selection:text-white">
-      {/* Sleek Aerospace Mission Control Sidebar */}
+    <div className="min-h-screen bg-[#080D1A] text-[#E8EEF7] flex font-sans">
       <Sidebar
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        selectedCountry={selectedCountry}
-        setSelectedCountry={setSelectedCountry}
-        totalDetections={calendarData?.summary.total_detections || 20935359}
+        activeView={activeView}
+        setActiveView={setActiveView}
+        health={health}
         mobileOpen={mobileOpen}
         setMobileOpen={setMobileOpen}
         onReturnToLanding={handleReturnToLanding}
       />
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
-        {/* Top Header Telemetry Bar */}
-        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-800/80 bg-[#070b15]/90 px-4 py-3 backdrop-blur-xl sm:px-6">
-          <div className="flex items-center gap-3">
-            {/* Mobile Menu Hamburger Button */}
+      <div className="fc-premium-bg flex-1 flex flex-col min-w-0">
+        {/* Quiet 56px Top Bar */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[#E8EEF7]/[0.09] bg-[#060A14] px-4 sm:px-6">
+          <div className="flex items-center gap-3 min-w-0">
             <button
+              type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-lg border border-slate-800 bg-slate-900 p-2 text-slate-400 hover:text-white lg:hidden"
-              aria-label="Open sidebar"
+              data-testid="mobile-menu-button"
+              aria-label="Open navigation"
+              className="rounded-lg border border-white/[0.08] bg-[#19191B] p-2 text-[#A1A1A6] hover:text-[#EDEDED] lg:hidden"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-4 w-4" strokeWidth={1.5} />
             </button>
 
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-sky-400">
-                  {currentTabInfo.title}
-                </span>
-                <span className="text-slate-600">/</span>
-                <span className="text-xs font-mono text-slate-400 hidden sm:inline">
-                  {currentTabInfo.subtitle}
-                </span>
-              </div>
-            </div>
+            <h1 className="text-[15px] font-medium text-[#EDEDED] truncate">
+              {VIEW_TITLES[activeView]}
+            </h1>
           </div>
 
-          {/* Quick Header Telemetry Badges */}
-          <div className="flex items-center gap-2 sm:gap-3 text-xs font-mono">
-            {/* Active Country Filter Badge */}
-            <div className="flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-slate-200">
-              <span>{activeCountryMeta.flag}</span>
-              <span className="font-bold">{activeCountryMeta.name}</span>
-            </div>
-
-            {/* Model Fit Badge */}
-            <div className="hidden md:flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-emerald-400 font-bold">
-              <Cpu className="h-3 w-3" />
-              <span>R² 95.3%</span>
-            </div>
-
-            {/* Total Authentic Record Count */}
-            <div className="hidden sm:flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-sky-300 font-bold">
-              <Flame className="h-3 w-3 text-sky-400" />
-              <span>{(calendarData?.summary.total_detections || 20935359).toLocaleString()} Fires</span>
-            </div>
-
-            {/* Return to Cinematic View */}
-            <button
-              onClick={handleReturnToLanding}
-              className="flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900/90 px-3 py-1 text-slate-300 hover:text-white hover:border-sky-500/50 hover:bg-slate-800 transition-all font-semibold"
-              title="Return to Earth Rising Landing View"
+          <div className="flex items-center gap-2">
+            <select
+              value={regionId}
+              onChange={(e) => setRegionId(e.target.value)}
+              data-testid="command-center-region-selector"
+              aria-label="Select region"
+              className="h-8 rounded-lg border border-white/[0.08] bg-[#19191B] px-2.5 text-[12px] text-[#EDEDED] hover:border-white/[0.14]"
             >
-              <Globe2 className="h-3 w-3 text-sky-400" />
-              <span className="hidden sm:inline">Earth View</span>
-            </button>
+              <option value="asia">Pan-Asia (direct)</option>
+              <option value="india">India (derived est.)</option>
+              <option value="china">China (derived est.)</option>
+              <option value="pakistan">Pakistan (derived est.)</option>
+              <option value="iran">Eastern Iran (derived est.)</option>
+              <option value="afghanistan">Afghanistan (derived est.)</option>
+              <option value="malaysia">Malaysia (derived est.)</option>
+              <option value="nepal_bhutan">Nepal &amp; Bhutan (derived est.)</option>
+              <option value="srilanka">Sri Lanka (derived est.)</option>
+            </select>
+
+            <div
+              className="hidden sm:flex items-center rounded-lg border border-white/[0.08] bg-[#19191B] p-0.5 text-[12px]"
+              role="group"
+              aria-label="Display mode"
+              data-testid="mode-switch-toggle"
+            >
+              <button
+                type="button"
+                data-testid="mode-tactical-button"
+                onClick={() => setUserMode('tactical')}
+                className={`rounded-md px-2.5 py-1 transition-colors ${
+                  userMode === 'tactical' ? 'bg-[#232325] text-[#EDEDED]' : 'text-[#85858B] hover:text-[#EDEDED]'
+                }`}
+              >
+                Tactical
+              </button>
+              <button
+                type="button"
+                data-testid="mode-research-button"
+                onClick={() => setUserMode('research')}
+                className={`rounded-md px-2.5 py-1 transition-colors ${
+                  userMode === 'research' ? 'bg-[#232325] text-[#EDEDED]' : 'text-[#85858B] hover:text-[#EDEDED]'
+                }`}
+              >
+                Research
+              </button>
+            </div>
+
+            <span
+              data-testid="data-freshness-status"
+              className={`hidden md:inline-flex items-center gap-1.5 font-mono text-[11px] px-2 ${
+                healthError ? 'text-[#E86A2C]' : 'text-[#8290A8]'
+              }`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${healthError ? 'bg-[#E86A2C]' : 'bg-[#6096F0]'}`} />
+              {healthError ? 'API offline' : `as of ${health?.data_as_of ?? '2026-11-13'}`}
+            </span>
           </div>
         </header>
 
-        {/* Main Tab Panels */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">
-          {activeTab === 'calendar' && (
-            <CalendarView
-              data={calendarData}
-              loading={calendarLoading}
-              mode={mode}
-              setMode={setMode}
-              selectedYear={selectedYear}
-              setSelectedYear={setSelectedYear}
-              selectedCountry={selectedCountry}
-              setSelectedCountry={setSelectedCountry}
-              onSelectDate={handleSelectDate}
+        {/* Main Workspace with smooth GPU-only view transition */}
+        <main className="fc-workspace flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
+          {userMode === 'research' && (
+            <div
+              data-testid="research-provenance-strip"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E8EEF7]/[0.09] bg-[#0D1424] px-4 py-2 font-mono text-[11px] text-[#8290A8]"
+            >
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span className="text-[#6096F0]">Research mode</span>
+                <span>Source: NASA FIRMS archive</span>
+                <span>Sensors: M-C61 / J1V-C2 / J2V-C2</span>
+                <span>Version: {health?.processing_version ?? '2.0.0-archive'}</span>
+                <span>As of: {health?.data_as_of ?? '2026-11-13'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveView('data')}
+                className="text-[#E86A2C] hover:underline"
+              >
+                Open provenance manifest &rarr;
+              </button>
+            </div>
+          )}
+
+          <div key={activeView} className="fc-view-enter">
+          {activeView === 'overview' && (
+            <OverviewHome
+              regionId={regionId}
+              onNavigate={setActiveView}
+              onInspectDate={handleInspectDate}
             />
           )}
 
-          {activeTab === 'forecast' && <ForecastPanel />}
+          {activeView === 'map' && <GeospatialMap />}
 
-          {activeTab === 'map' && <GeospatialMap />}
+          {activeView === 'calendar' && (
+            <div className="space-y-4">
+              {calendarError && (
+                <div
+                  data-testid="calendar-api-error"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E86A2C]/40 bg-[#E86A2C]/10 px-4 py-3 text-[13px] text-[#E8EEF7]"
+                >
+                  <span>Calendar API error: {calendarError}</span>
+                  <button
+                    type="button"
+                    onClick={loadCalendar}
+                    className="rounded-md border border-[#E8EEF7]/20 px-3 py-1 font-mono text-[11px] hover:bg-[#141D32]"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+              <CalendarView
+                data={calendarData}
+                loading={calendarLoading}
+                mode={calMode}
+                setMode={setCalMode}
+                selectedYear={selectedYear}
+                setSelectedYear={setSelectedYear}
+                selectedCountry={regionId === 'asia' ? 'all' : regionId}
+                setSelectedCountry={(cid) => setRegionId(cid === 'all' ? 'asia' : cid)}
+                onSelectDate={handleInspectDate}
+              />
+            </div>
+          )}
 
-          {activeTab === 'sensor-lab' && <SensorLab />}
+          {activeView === 'outlook' && <ForecastPanel />}
 
-          {activeTab === 'trends' && <HistoricalTrends onSelectDate={handleSelectDate} />}
+          {activeView === 'lab' && <SensorLab />}
 
-          {activeTab === 'data-center' && <DataCenter />}
+          {activeView === 'trends' && <HistoricalTrends onSelectDate={handleInspectDate} />}
+
+          {activeView === 'data' && <DataCenterAlerts />}
+          </div>
         </main>
 
-        {/* Day Detail Modal */}
-        {selectedDate && (
-          <DayDetailModal
-            dayDetail={dayDetail}
-            loading={dayDetailLoading}
-            onClose={handleCloseModal}
-          />
-        )}
-
-        {/* Polished Aerospace Mission Footer */}
-        <footer className="mt-auto border-t border-slate-800/80 bg-slate-950 py-5 text-xs text-slate-400">
-          <div className="mx-auto flex max-w-[1600px] flex-col sm:flex-row items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center gap-2">
-              <Flame className="h-4 w-4 text-sky-400" />
-              <span className="font-bold text-slate-300 font-mono">FIRECHRONOS</span>
-              <span className="text-slate-400">— NASA Space Apps Challenge 2026</span>
-            </div>
-
-            <div className="flex items-center gap-4 text-[11px] font-mono">
-              <span className="text-slate-400">Pan-Asian Tri-Satellite Constellation</span>
-              <span className="text-slate-400">•</span>
-              <a
-                href="https://firms.modaps.eosdis.nasa.gov/"
-                target="_blank"
-                rel="noreferrer"
-                className="text-slate-400 hover:text-sky-400 transition-colors flex items-center gap-1"
-              >
-                NASA FIRMS Archive
-                <ExternalLink className="h-3 w-3" />
-              </a>
-              <span className="text-slate-400">•</span>
-              <span className="text-slate-400 flex items-center gap-1">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                Empirical Calibration Benchmark
-              </span>
-            </div>
+        {/* Quiet Footer */}
+        <footer className="border-t border-[#E8EEF7]/[0.09] bg-[#060A14] px-4 py-3 sm:px-6 mt-auto">
+          <div className="mx-auto flex max-w-[1600px] flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12px] text-[#85858B]">
+            <span>
+              NASA FIRMS active-fire detections identify thermal anomalies within satellite pixels, not mapped fire perimeters
+            </span>
+            <span className="font-mono text-[11px] shrink-0">
+              NASA FIRMS / LANCE / ESDIS
+            </span>
           </div>
         </footer>
       </div>
+
+      <EvidenceDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        loading={drawerLoading}
+        error={drawerError}
+        dayDetail={dayDetail}
+        gridCell={selectedCell}
+        regionName={currentRegionName}
+      />
     </div>
   );
 }

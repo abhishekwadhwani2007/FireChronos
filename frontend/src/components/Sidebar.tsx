@@ -1,278 +1,231 @@
-import React from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Flame,
   Calendar,
-  Sparkles,
+  Database,
+  Flame,
+  LayoutGrid,
+  LineChart,
   MapPin,
   Radio,
   TrendingUp,
-  Database,
-  Satellite,
-  ChevronRight,
-  Globe2,
-  ShieldCheck,
-  CheckCircle2,
-  Cpu,
-  Layers,
-  Menu,
-  X
+  X,
 } from 'lucide-react';
-import { COUNTRIES } from '../data/countryZones';
+import { HealthResponse, ViewId } from '../types';
 
 interface SidebarProps {
-  activeTab: string;
-  setActiveTab: (tab: string) => void;
-  selectedCountry: string;
-  setSelectedCountry: (countryId: string) => void;
-  totalDetections?: number;
+  activeView: ViewId;
+  setActiveView: (view: ViewId) => void;
+  health: HealthResponse | null;
   mobileOpen: boolean;
   setMobileOpen: (open: boolean) => void;
-  onReturnToLanding?: () => void;
+  onReturnToLanding: () => void;
 }
 
+const NAV_GROUPS: {
+  heading: string;
+  items: { id: ViewId; label: string; icon: React.FC<{ className?: string; strokeWidth?: number }> }[];
+}[] = [
+  {
+    heading: 'Monitor',
+    items: [
+      { id: 'overview', label: 'Overview', icon: LayoutGrid },
+      { id: 'map', label: 'Geospatial map', icon: MapPin },
+      { id: 'calendar', label: 'Harmonized calendar', icon: Calendar },
+    ],
+  },
+  {
+    heading: 'Analyze',
+    items: [
+      { id: 'outlook', label: 'Predictive outlook', icon: LineChart },
+      { id: 'lab', label: 'Sensor lab', icon: Radio },
+      { id: 'trends', label: 'Historical trends', icon: TrendingUp },
+    ],
+  },
+  {
+    heading: 'System',
+    items: [
+      { id: 'data', label: 'Data center & alerts', icon: Database },
+    ],
+  },
+];
+
 export const Sidebar: React.FC<SidebarProps> = ({
-  activeTab,
-  setActiveTab,
-  selectedCountry,
-  setSelectedCountry,
-  totalDetections = 20935359,
+  activeView,
+  setActiveView,
+  health,
   mobileOpen,
   setMobileOpen,
   onReturnToLanding,
 }) => {
-  const navItems = [
-    {
-      id: 'calendar',
-      label: 'Burning Calendar',
-      icon: Calendar,
-      badge: '2,503 Days',
-      badgeColor: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
-      description: 'Daily thermal activity index & anomaly matrix',
-    },
-    {
-      id: 'forecast',
-      label: '7-Day AI Forecast',
-      icon: Sparkles,
-      badge: 'ML Ensemble',
-      badgeColor: 'text-orange-400 bg-orange-500/10 border-orange-500/20',
-      description: 'Predictive HAI regression & spatial corridors',
-    },
-    {
-      id: 'map',
-      label: 'Geospatial Grid',
-      icon: MapPin,
-      badge: '18 Zones',
-      badgeColor: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
-      description: 'Interactive map & national fire boundaries',
-    },
-    {
-      id: 'sensor-lab',
-      label: 'Sensor Lab',
-      icon: Radio,
-      badge: 'MODIS vs VIIRS',
-      badgeColor: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
-      description: '375m vs 1km resolution comparison & footprint',
-    },
-    {
-      id: 'trends',
-      label: 'Historical Trends',
-      icon: TrendingUp,
-      badge: '2020–2026',
-      badgeColor: 'text-blue-400 bg-blue-500/10 border-blue-500/20',
-      description: 'Seasonal burning cycles & anomaly trends',
-    },
-    {
-      id: 'data-center',
-      label: 'Data & Provenance',
-      icon: Database,
-      badge: 'NASA FIRMS',
-      badgeColor: 'text-purple-400 bg-purple-500/10 border-purple-500/20',
-      description: 'Tri-satellite ingest schema & raw archives',
-    },
-  ];
+  const navInnerRef = useRef<HTMLDivElement | null>(null);
+  const itemRefs = useRef<Partial<Record<ViewId, HTMLButtonElement | null>>>({});
+  const [pill, setPill] = useState<{ top: number; height: number; visible: boolean }>({
+    top: 0,
+    height: 36,
+    visible: false,
+  });
+
+  const measurePill = useCallback(() => {
+    const btn = itemRefs.current[activeView];
+    const container = navInnerRef.current;
+    if (!btn || !container) return;
+    const btnRect = btn.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    setPill({
+      top: btnRect.top - containerRect.top,
+      height: btnRect.height,
+      visible: true,
+    });
+  }, [activeView]);
+
+  useLayoutEffect(() => {
+    measurePill();
+  }, [measurePill]);
+
+  useEffect(() => {
+    window.addEventListener('resize', measurePill);
+    return () => window.removeEventListener('resize', measurePill);
+  }, [measurePill]);
+
+  const total = health?.total_detections ?? 20935359;
+  const days = health?.calendar_days ?? 2509;
+  const dataAsOf = health?.data_as_of ?? '2026-11-13';
 
   return (
     <>
-      {/* Mobile Backdrop Overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
-      {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 flex w-72 flex-col border-r border-slate-800/80 bg-[#070b15]/95 backdrop-blur-xl transition-transform duration-300 ease-in-out lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[248px] shrink-0 flex-col border-r border-[#E8EEF7]/[0.09] bg-[#060A14] transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
+        aria-label="Primary navigation"
+        data-testid="sidebar"
       >
-        {/* Brand Mission Header */}
-        <div className="flex items-center justify-between border-b border-slate-800/80 p-5">
+        {/* Brand */}
+        <div className="flex h-14 items-center justify-between border-b border-[#E8EEF7]/[0.09] px-4">
           <button
+            type="button"
             onClick={onReturnToLanding}
-            className="flex items-center gap-3 text-left group transition-all"
-            title="Return to Earth Rising Landing View"
+            data-testid="sidebar-brand-button"
+            title="Return to entry screen"
+            className="flex items-center gap-2.5 text-left rounded-md px-1 py-1 -mx-1 hover:bg-[#E8EEF7]/[0.04] transition-colors"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-sky-500 to-teal-400 shadow-lg shadow-blue-500/25 ring-1 ring-sky-400/40 group-hover:scale-105 transition-transform">
-              <Flame className="h-6 w-6 text-white" />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-extrabold tracking-wider text-white text-base font-sans group-hover:text-sky-300 transition-colors">
-                  FIRECHRONOS
-                </span>
-              </div>
-              <p className="text-[10px] font-mono text-sky-400 tracking-tight font-semibold">
-                NASA SPACE APPS 2026
-              </p>
-            </div>
+            <Flame className="h-4 w-4 text-[#E86A2C]" strokeWidth={1.75} />
+            <span className="text-[15px] font-medium tracking-[0.04em] text-[#E8EEF7]">
+              FIRECHRONOS
+            </span>
           </button>
 
           <button
+            type="button"
             onClick={() => setMobileOpen(false)}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
+            data-testid="sidebar-close-button"
+            className="rounded-md p-1.5 text-[#94A3B8] hover:bg-white/[0.06] hover:text-[#F1F5F9] lg:hidden"
+            aria-label="Close navigation"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
 
-        {/* Live Constellation Status Card */}
-        <div className="p-4">
-          <div className="rounded-xl border border-slate-800/80 bg-slate-950/60 p-3 shadow-inner">
-            <div className="flex items-center justify-between text-[11px] mb-2 font-mono">
-              <span className="flex items-center gap-1.5 text-slate-300 font-semibold">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                </span>
-                Tri-Satellite Array
-              </span>
-              <span className="text-emerald-400 font-bold">ONLINE</span>
-            </div>
-            <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
-              <span>MODIS C6.1 + VIIRS N20/21</span>
-              <span className="text-slate-300 font-bold">{totalDetections.toLocaleString()}</span>
-            </div>
-          </div>
-        </div>
+        {/* Navigation with smooth sliding active pill */}
+        <nav className="flex-1 overflow-y-auto px-3 py-4">
+          <div ref={navInnerRef} className="relative">
+            <div
+              className="fc-nav-pill"
+              aria-hidden="true"
+              style={{
+                transform: `translateY(${pill.top}px)`,
+                height: `${pill.height}px`,
+                opacity: pill.visible ? 1 : 0,
+              }}
+            />
 
-        {/* Navigation Item List */}
-        <div className="flex-1 overflow-y-auto px-3 py-1 space-y-1 custom-scrollbar">
-          <div className="px-3 pb-1 pt-2 text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-            Mission Telemetry & Analytics
-          </div>
-
-          {navItems.map((item) => {
-            const isActive = activeTab === item.id;
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  setActiveTab(item.id);
-                  setMobileOpen(false);
-                }}
-                className={`group flex w-full items-center justify-between rounded-xl p-3 text-left transition-all ${
-                  isActive
-                    ? 'bg-gradient-to-r from-blue-600/20 via-sky-500/10 to-transparent border-l-4 border-sky-400 text-white shadow-sm shadow-blue-500/10'
-                    : 'text-slate-400 hover:bg-slate-900/60 hover:text-slate-200 border-l-4 border-transparent'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div
-                    className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                      isActive
-                        ? 'bg-blue-600/30 text-sky-300 ring-1 ring-blue-500/40'
-                        : 'bg-slate-900 text-slate-400 group-hover:bg-slate-800 group-hover:text-slate-200'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold font-sans tracking-wide">
-                      {item.label}
-                    </div>
-                    <div className="text-[10px] text-slate-400 font-sans line-clamp-1">
-                      {item.description}
-                    </div>
-                  </div>
+            {NAV_GROUPS.map((group, gIdx) => (
+              <div key={group.heading} className={gIdx > 0 ? 'mt-6' : ''}>
+                <div className="px-2.5 pb-2 text-[12px] font-normal text-[#64748B]">
+                  {group.heading}
                 </div>
 
-                <span
-                  className={`text-[9px] font-mono px-1.5 py-0.5 rounded border font-semibold shrink-0 ${
-                    isActive ? 'border-sky-500/40 text-sky-300 bg-blue-500/20' : item.badgeColor
-                  }`}
-                >
-                  {item.badge}
-                </span>
-              </button>
-            );
-          })}
+                <div className="space-y-1">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeView === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        ref={(el) => {
+                          itemRefs.current[item.id] = el;
+                        }}
+                        type="button"
+                        data-testid={`nav-item-${item.id}`}
+                        onClick={() => {
+                          setActiveView(item.id);
+                          setMobileOpen(false);
+                        }}
+                        aria-current={active ? 'page' : undefined}
+                        className={`fc-tab-press relative z-10 flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[14px] transition-colors ${
+                          active
+                            ? 'font-medium text-[#F1F5F9]'
+                            : 'font-normal text-[#94A3B8] hover:bg-white/[0.04] hover:text-[#F1F5F9]'
+                        }`}
+                      >
+                        <Icon
+                          className={`h-4 w-4 shrink-0 transition-colors ${
+                            active ? 'text-[#E86A2C]' : 'text-[#8290A8]'
+                          }`}
+                          strokeWidth={1.5}
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </nav>
 
-          {/* Return to Cinematic Landing Button */}
-          {onReturnToLanding && (
-            <button
-              onClick={onReturnToLanding}
-              className="mt-2 flex w-full items-center justify-between rounded-xl border border-slate-800/80 bg-slate-950/40 px-3 py-2.5 text-xs font-mono text-slate-400 transition-all hover:border-sky-500/40 hover:bg-slate-900 hover:text-white group"
-              title="Return to Earth Rising Landing View"
-            >
-              <span className="flex items-center gap-2">
-                <Globe2 className="h-4 w-4 text-sky-400 group-hover:rotate-12 transition-transform" />
-                <span className="font-semibold">Cinematic Landing</span>
+        {/* Quiet Archive Meta Footer */}
+        <div className="border-t border-white/[0.09] p-4 font-mono text-[11px] text-[#94A3B8]" data-testid="sidebar-sensor-status">
+          <div className="flex items-center justify-between text-[#CBD5E1] mb-2">
+            <span className="font-sans text-[12px]">Archive</span>
+            <span>{days.toLocaleString()} days</span>
+          </div>
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <span className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#6096F0]" />
+                VIIRS N20
               </span>
-              <ChevronRight className="h-3.5 w-3.5 text-slate-500 group-hover:translate-x-0.5 transition-transform" />
-            </button>
-          )}
-
-          {/* Quick Country Domain Selector */}
-          <div className="pt-4 px-3">
-            <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold mb-2">
-              <span className="flex items-center gap-1">
-                <Globe2 className="h-3 w-3 text-sky-400" />
-                Active Asian Domain
-              </span>
-              <span className="text-slate-400 font-normal">9 Nations</span>
+              <span className="text-[#E8EEF7]">12,526,224</span>
             </div>
-
-            <div className="grid grid-cols-2 gap-1.5">
-              {COUNTRIES.slice(0, 6).map((c) => {
-                const isSelected = selectedCountry === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    onClick={() => setSelectedCountry(c.id)}
-                    className={`flex items-center gap-1.5 p-1.5 rounded-lg border text-left text-[11px] font-mono transition-all ${
-                      isSelected
-                        ? 'border-sky-500/60 bg-blue-600/20 text-white font-bold shadow-sm shadow-blue-500/10'
-                        : 'border-slate-800/80 bg-slate-950/40 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                    }`}
-                  >
-                    <span>{c.flag}</span>
-                    <span className="truncate">{c.name.split(' ')[0]}</span>
-                  </button>
-                );
-              })}
+            <div className="flex justify-between">
+              <span className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#6096F0]/60" />
+                VIIRS N21
+              </span>
+              <span className="text-[#E8EEF7]">6,371,894</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#E86A2C]" />
+                MODIS C6.1
+              </span>
+              <span className="text-[#E8EEF7]">2,037,241</span>
+            </div>
+            <div className="flex justify-between border-t border-[#E8EEF7]/[0.09] pt-1.5 mt-1.5 text-[#E8EEF7]">
+              <span>Total</span>
+              <span>{total.toLocaleString()}</span>
             </div>
           </div>
-        </div>
-
-        {/* Footer Mission System Health Card */}
-        <div className="border-t border-slate-800/80 p-3.5 bg-slate-950/80 text-[11px] font-mono">
-          <div className="flex items-center justify-between text-slate-400 mb-1.5">
-            <span className="flex items-center gap-1.5">
-              <Cpu className="h-3.5 w-3.5 text-cyan-400" />
-              Dual-Head Model
-            </span>
-            <span className="text-emerald-400 font-bold">R² 95.3%</span>
-          </div>
-
-          <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1.5 border-t border-slate-900">
-            <span className="flex items-center gap-1 text-slate-400">
-              <CheckCircle2 className="h-3 w-3 text-emerald-400" />
-              API: 200 OK
-            </span>
-            <span className="text-slate-400">v2.1 Pan-Asia</span>
+          <div className="mt-2 font-sans text-[11px] text-[#64748B]">
+            Data through {dataAsOf}
           </div>
         </div>
       </aside>
